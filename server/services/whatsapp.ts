@@ -46,9 +46,10 @@ function getGowaConfig() {
   }
 }
 
-async function gowaRequest<T>(path: string, options: { method?: 'GET' | 'POST', body?: unknown } = {}): Promise<T> {
+async function gowaRequest<T>(path: string, options: { method?: 'GET' | 'POST', body?: Record<string, unknown> } = {}): Promise<T> {
   const config = getGowaConfig()
-  return await $fetch<T>(`${config.baseUrl}${path}`, {
+  const request = $fetch as any
+  return await request(`${config.baseUrl}${path}`, {
     method: options.method ?? 'GET',
     headers: {
       ...(config.apiKey ? { Authorization: `Bearer ${config.apiKey}` } : config.basicAuth ? { Authorization: `Basic ${config.basicAuth}` } : {}),
@@ -56,7 +57,7 @@ async function gowaRequest<T>(path: string, options: { method?: 'GET' | 'POST', 
     },
     body: options.body,
     timeout: 20_000,
-  })
+  }) as T
 }
 
 export async function sendTextMessage(to: string, text: string) {
