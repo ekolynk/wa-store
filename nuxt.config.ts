@@ -24,6 +24,7 @@ export default defineNuxtConfig({
     // GoWA local REST service
     gowaBaseUrl: 'http://127.0.0.1:3001',
     gowaApiKey: '',
+    gowaBasicAuth: '',
     gowaDeviceId: 'wa-store',
     gowaWebhookSecret: '',
 
