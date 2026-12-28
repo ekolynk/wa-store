@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Pengaturan awal WA Store</title>
+  <style>
+    *{box-sizing:border-box}body{margin:0;padding:32px;background:#f5f6f8;color:#172033;font:14px Segoe UI,Arial,sans-serif}
+    main{max-width:520px;margin:0 auto;background:#fff;padding:28px;border:1px solid #e5e7eb;border-radius:14px}
+    h1{font-size:24px;margin:0 0 8px}p{color:#596579;line-height:1.55}
+    label{display:block;font-weight:600;margin:18px 0 7px}input{width:100%;padding:12px;border:1px solid #cbd5e1;border-radius:8px;font:inherit}
+    button{width:100%;margin-top:24px;padding:13px;border:0;border-radius:8px;background:#155eef;color:#fff;font-weight:700;font-size:15px;cursor:pointer}
+    button:disabled{opacity:.6;cursor:wait}small{display:block;margin-top:18px;color:#64748b;line-height:1.5}.error{color:#b42318;margin-top:12px}
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Selamat datang di WA Store</h1>
+    <p>Lengkapi pengaturan awal. Data disimpan secara lokal di komputer ini. GoWA akan berjalan otomatis saat aplikasi dibuka.</p>
+    <form id="setup">
+      <label for="databaseUrl">Neon PostgreSQL connection string</label>
+      <input id="databaseUrl" type="password" required placeholder="postgresql://..." autocomplete="off">
+      <label for="geminiApiKey">Google Gemini API key</label>
+      <input id="geminiApiKey" type="password" required placeholder="AIza..." autocomplete="off">
+      <label for="adminPassword">Password admin WA Store</label>
+      <input id="adminPassword" type="password" required minlength="8" placeholder="Minimal 8 karakter" autocomplete="new-password">
+      <button id="save" type="submit">Simpan dan jalankan WA Store</button>
+      <div id="error" class="error" role="alert"></div>
+    </form>
+    <small>Database Neon harus sudah dibuat dan tabel WA Store harus sudah disiapkan. Kunci API dan password disimpan lokal di profil Windows pengguna.</small>
+  </main>
+  <script>
+    const form = document.getElementById('setup')
+    const button = document.getElementById('save')
+    const error = document.getElementById('error')
+    window.waStoreSetup.onInitial(values => {
+      for (const key of ['databaseUrl','geminiApiKey','adminPassword']) {
+        if (values[key]) document.getElementById(key).value = values[key]
+      }
+    })
+    form.addEventListener('submit', async event => {
+      event.preventDefault()
+      error.textContent = ''
+      button.disabled = true
+      button.textContent = 'Menyimpan...'
+      try {
+        const values = Object.fromEntries(['databaseUrl','geminiApiKey','adminPassword'].map(key => [key,document.getElementById(key).value]))
+        const result = await window.waStoreSetup.save(values)
+        if (!result.ok) error.textContent = result.error || 'Gagal memulai aplikasi.'
+      } catch (err) {
+        error.textContent = err.message || 'Terjadi kesalahan.'
+      } finally {
+        button.disabled = false
+        button.textContent = 'Simpan dan jalankan WA Store'
+      }
+    })
+  </script>
+</body>
+</html>
