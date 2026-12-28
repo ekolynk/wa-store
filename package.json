@@ -12,7 +12,7 @@
     "db:push": "drizzle-kit push",
     "db:studio": "drizzle-kit studio",
     "db:seed": "tsx --env-file=.env server/db/seed.ts",
-    "desktop:build": "nuxt build && node scripts/download-gowa.mjs && electron-builder --win nsis --x64"
+    "desktop:build": "nuxt build && node scripts/download-gowa.mjs && electron-builder --win nsis --x64 --publish never"
   },
   "dependencies": {
     "@ai-sdk/google": "^4.0.12",
@@ -74,5 +74,8 @@
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true
     }
-  }
+  },
+  "version": "0.1.0",
+  "description": "WA Store desktop app with integrated GoWA WhatsApp service",
+  "author": "WA Store"
 }
