@@ -18,8 +18,6 @@
     <h1>Selamat datang di WA Store</h1>
     <p>Lengkapi pengaturan awal. Data disimpan secara lokal di komputer ini. GoWA akan berjalan otomatis saat aplikasi dibuka.</p>
     <form id="setup">
-      <label for="databaseUrl">Neon PostgreSQL connection string</label>
-      <input id="databaseUrl" type="password" required placeholder="postgresql://..." autocomplete="off">
       <label for="geminiApiKey">Google Gemini API key</label>
       <input id="geminiApiKey" type="password" required placeholder="AIza..." autocomplete="off">
       <label for="adminPassword">Password admin WA Store</label>
@@ -27,14 +25,14 @@
       <button id="save" type="submit">Simpan dan jalankan WA Store</button>
       <div id="error" class="error" role="alert"></div>
     </form>
-    <small>Database Neon harus sudah dibuat. Tabel WA Store akan dibuat otomatis saat aplikasi pertama kali berjalan. Kunci API dan password dienkripsi menggunakan penyimpanan kredensial Windows.</small>
+    <small>Database SQLite dibuat otomatis di folder data aplikasi Windows. File database tetap tersimpan lokal di komputer ini. Kunci API dan password dienkripsi menggunakan penyimpanan kredensial Windows.</small>
   </main>
   <script>
     const form = document.getElementById('setup')
     const button = document.getElementById('save')
     const error = document.getElementById('error')
     window.waStoreSetup.onInitial(values => {
-      for (const key of ['databaseUrl','geminiApiKey','adminPassword']) {
+      for (const key of ['geminiApiKey','adminPassword']) {
         if (values[key]) document.getElementById(key).value = values[key]
       }
     })
@@ -44,7 +42,7 @@
       button.disabled = true
       button.textContent = 'Menyimpan...'
       try {
-        const values = Object.fromEntries(['databaseUrl','geminiApiKey','adminPassword'].map(key => [key,document.getElementById(key).value]))
+        const values = Object.fromEntries(['geminiApiKey','adminPassword'].map(key => [key,document.getElementById(key).value]))
         const result = await window.waStoreSetup.save(values)
         if (!result.ok) error.textContent = result.error || 'Gagal memulai aplikasi.'
       } catch (err) {
