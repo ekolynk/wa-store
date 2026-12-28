@@ -1,4 +1,9 @@
-export default defineEventHandler(async () => {
+export default defineEventHandler(async (_event): Promise<{
+  available: boolean
+  connected: boolean
+  loggedIn: boolean
+  jid: string | null
+}> => {
   const config = useRuntimeConfig()
   const baseUrl = String(config.gowaBaseUrl).replace(/\/+$/, '')
   const deviceId = String(config.gowaDeviceId)
@@ -7,14 +12,15 @@ export default defineEventHandler(async () => {
   }
 
   try {
-    const result = await $fetch<any>(`${baseUrl}/devices/${encodeURIComponent(deviceId)}/status`, {
+    const request = $fetch as any
+    const result: any = await request(`${baseUrl}/devices/${encodeURIComponent(deviceId)}/status`, {
       headers: {
         'X-Device-Id': deviceId,
         ...(config.gowaApiKey ? { Authorization: `Bearer ${config.gowaApiKey}` } : config.gowaBasicAuth ? { Authorization: `Basic ${config.gowaBasicAuth}` } : {}),
       },
       timeout: 5000,
     })
-    const state = result?.results ?? {}
+    const state: any = result?.results ?? {}
     return {
       available: true,
       connected: !!state.is_connected,
