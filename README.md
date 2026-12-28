@@ -13,14 +13,14 @@ GoWA (local Windows service)
       v
 WA Store / Nuxt server --- Gemini AI
       |
-      +-- Neon PostgreSQL
+      +-- SQLite database (local file)
       +-- Admin dashboard (Electron window)
 ~~~
 
 - **WA Store:** Nuxt 4, Vue 3, Nitro server and Nuxt UI.
 - **WhatsApp transport:** GoWA, a local WhatsApp Web multi-device service.
 - **AI:** Google Gemini through the Vercel AI SDK.
-- **Database:** Neon PostgreSQL with Drizzle ORM.
+- **Database:** SQLite local file with Drizzle ORM; no database server or cloud database account required.
 - **Desktop:** Electron + NSIS installer for Windows 10/11 x64.
 
 GoWA is an unofficial WhatsApp Web integration and is not affiliated with or endorsed by WhatsApp/Meta. Use a test number first; unofficial clients may carry account restriction or service-compatibility risks.
@@ -32,14 +32,14 @@ The GitHub Actions workflow **Build Windows installer** creates a Windows x64 Se
 1. Build the Nuxt production server.
 2. Download the pinned GoWA Windows release and verify its SHA-256 checksum.
 3. Package the Nuxt server, GoWA executable and Electron shell into one NSIS installer.
-4. On first launch, enter the Neon connection string, Gemini API key and WA Store admin password. WA Store initializes its database tables automatically.
+4. On first launch, enter the Gemini API key and WA Store admin password. SQLite is created automatically. WA Store initializes its database tables automatically.
 5. GoWA starts automatically in the background. Open Dashboard → Koneksi WhatsApp → Hubungkan dengan QR and scan the code from WhatsApp → Perangkat tertaut.
 
 The installer stores its local configuration and GoWA session under the current Windows user's application-data directory. Closing WA Store stops both background services.
 
 ## Development setup
 
-Requirements: Node.js 22+, pnpm 10+, GoWA v10.11.0 (or a compatible version), a Google AI Studio API key and a Neon PostgreSQL database.
+Requirements: Node.js 22+, pnpm 10+, GoWA v10.11.0 (or a compatible version), a Google AI Studio API key and a local SQLite database (created automatically).
 
 ~~~bash
 pnpm install
@@ -48,7 +48,7 @@ cp .env.example .env
 
 Set these values in .env:
 
-- DATABASE_URL
+- WA_STORE_DB_PATH (optional; defaults to .data/wa-store.sqlite)
 - GOOGLE_GENERATIVE_AI_API_KEY
 - NUXT_ADMIN_PASSWORD
 - NUXT_SESSION_PASSWORD (32+ random characters)
@@ -56,10 +56,9 @@ Set these values in .env:
 - NUXT_GOWA_DEVICE_ID=wa-store
 - NUXT_GOWA_WEBHOOK_SECRET (same secret passed to GoWA when provisioning its device)
 
-Push the database schema and seed sample products:
+Create the local SQLite database and seed sample products:
 
 ~~~bash
-pnpm db:push
 pnpm db:seed
 ~~~
 
@@ -88,11 +87,11 @@ The installer is written to dist/. The build downloads GoWA v10.11.0 from its of
 - Incoming messages are deduplicated using the GoWA message ID.
 - Direct one-to-one customer chats are supported in this first pass. Group chats and status broadcasts are intentionally ignored.
 - Read receipts/typing indicators are not yet implemented in the GoWA adapter.
-- The database schema initializes automatically on desktop startup and widens customer WhatsApp IDs to support JIDs/LIDs.
+- The SQLite database and tables initialize automatically on desktop startup. The database file is stored in the Windows user application-data folder and can be backed up by copying that file while WA Store is closed.
 - License activation is intentionally not included in this test-drive build.
 
 ## Existing application features
 
 - AI shopping assistant with product search, cart, checkout and order status.
 - Admin dashboard for product management, order tracking and customer conversations.
-- Gemini agent tools and Neon/Drizzle persistence.
+- Gemini agent tools and SQLite/Drizzle persistence.
