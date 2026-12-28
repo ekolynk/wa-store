@@ -29,6 +29,8 @@ function saveConfig(values) {
     adminPassword: String(values.adminPassword || '').trim(),
     sessionPassword: current.sessionPassword || randomBytes(32).toString('hex'),
     gowaWebhookSecret: current.gowaWebhookSecret || randomBytes(32).toString('hex'),
+    gowaAdminUsername: current.gowaAdminUsername || `wastore_${randomBytes(6).toString('hex')}`,
+    gowaAdminPassword: current.gowaAdminPassword || randomBytes(24).toString('hex'),
   }
   if (!config.databaseUrl || !config.geminiApiKey || config.adminPassword.length < 8) {
     throw new Error('Database URL, Gemini API key, dan password admin (minimal 8 karakter) wajib diisi.')
@@ -68,9 +70,9 @@ async function startServices(config) {
     ...process.env,
     APP_HOST: '127.0.0.1',
     APP_PORT: String(GOWA_PORT),
-    APP_BASIC_AUTH: '',
+    APP_BASIC_AUTH: `${config.gowaAdminUsername}:${config.gowaAdminPassword}`,
     APP_ALLOW_UNAUTHENTICATED: 'false',
-    APP_STATICS_REQUIRE_AUTH: 'false',
+    APP_STATICS_REQUIRE_AUTH: 'true',
     APP_UI_ENABLED: 'false',
     WHATSAPP_WEBHOOK_SECRET: config.gowaWebhookSecret,
     WHATSAPP_WEBHOOK_EVENTS: 'message,device.connected,device.disconnected,device.qr',
@@ -88,6 +90,7 @@ async function startServices(config) {
     NUXT_SESSION_PASSWORD: config.sessionPassword,
     NUXT_GOWA_BASE_URL: `http://127.0.0.1:${GOWA_PORT}`,
     NUXT_GOWA_API_KEY: '',
+    NUXT_GOWA_BASIC_AUTH: Buffer.from(`${config.gowaAdminUsername}:${config.gowaAdminPassword}`).toString('base64'),
     NUXT_GOWA_DEVICE_ID: DEVICE_ID,
     NUXT_GOWA_WEBHOOK_SECRET: config.gowaWebhookSecret,
   }
