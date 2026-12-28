@@ -14,8 +14,8 @@ export const products = pgTable('products', {
 
 export const customers = pgTable('customers', {
   id: serial('id').primaryKey(),
-  // WhatsApp ID — the customer's phone number in international format
-  waId: varchar('wa_id', { length: 20 }).notNull().unique(),
+  // GoWA sender JID (phone JID or LID); unique across customer conversations.
+  waId: varchar('wa_id', { length: 128 }).notNull().unique(),
   name: text('name'),
   createdAt: timestamp('created_at').notNull().defaultNow(),
 })
@@ -25,7 +25,7 @@ export const messages = pgTable('messages', {
   customerId: integer('customer_id').notNull().references(() => customers.id),
   role: varchar('role', { length: 10 }).notNull().$type<'user' | 'assistant'>(),
   content: text('content').notNull(),
-  // Meta redelivers webhooks; the unique constraint lets us drop duplicates
+  // GoWA redelivery is deduplicated using the unique message ID.
   waMessageId: varchar('wa_message_id', { length: 128 }).unique(),
   createdAt: timestamp('created_at').notNull().defaultNow(),
 })
@@ -52,6 +52,5 @@ export const orderItems = pgTable('order_items', {
   orderId: integer('order_id').notNull().references(() => orders.id),
   productId: integer('product_id').notNull().references(() => products.id),
   quantity: integer('quantity').notNull(),
-  // Unit price captured at purchase time, so later catalog edits don't rewrite history
   priceCents: integer('price_cents').notNull(),
 })
