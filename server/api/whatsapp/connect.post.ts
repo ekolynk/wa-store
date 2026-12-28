@@ -12,7 +12,7 @@ export default defineEventHandler(async () => {
 
   const headers: Record<string, string> = {
     'X-Device-Id': deviceId,
-    ...(config.gowaApiKey ? { Authorization: `Bearer ${config.gowaApiKey}` } : {}),
+    ...(config.gowaApiKey ? { Authorization: `Bearer ${config.gowaApiKey}` } : config.gowaBasicAuth ? { Authorization: `Basic ${config.gowaBasicAuth}` } : {}),
   }
   const request = <T>(path: string, method: 'GET' | 'POST' = 'GET', body?: unknown) =>
     $fetch<T>(`${baseUrl}${path}`, { method, headers, body, timeout: 20_000 })
