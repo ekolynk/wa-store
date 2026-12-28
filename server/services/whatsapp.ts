@@ -41,6 +41,7 @@ function getGowaConfig() {
   return {
     baseUrl: String(config.gowaBaseUrl).replace(/\/+$/, ''),
     apiKey: String(config.gowaApiKey),
+    basicAuth: String(config.gowaBasicAuth),
     deviceId: String(config.gowaDeviceId),
   }
 }
@@ -50,7 +51,7 @@ async function gowaRequest<T>(path: string, options: { method?: 'GET' | 'POST', 
   return await $fetch<T>(`${config.baseUrl}${path}`, {
     method: options.method ?? 'GET',
     headers: {
-      ...(config.apiKey ? { Authorization: `Bearer ${config.apiKey}` } : {}),
+      ...(config.apiKey ? { Authorization: `Bearer ${config.apiKey}` } : config.basicAuth ? { Authorization: `Basic ${config.basicAuth}` } : {}),
       'X-Device-Id': config.deviceId,
     },
     body: options.body,
