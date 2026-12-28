@@ -32,7 +32,7 @@ The GitHub Actions workflow **Build Windows installer** creates a Windows x64 Se
 1. Build the Nuxt production server.
 2. Download the pinned GoWA Windows release and verify its SHA-256 checksum.
 3. Package the Nuxt server, GoWA executable and Electron shell into one NSIS installer.
-4. On first launch, enter the Neon connection string, Gemini API key and WA Store admin password.
+4. On first launch, enter the Neon connection string, Gemini API key and WA Store admin password. WA Store initializes its database tables automatically.
 5. GoWA starts automatically in the background. Open Dashboard → Koneksi WhatsApp → Hubungkan dengan QR and scan the code from WhatsApp → Perangkat tertaut.
 
 The installer stores its local configuration and GoWA session under the current Windows user's application-data directory. Closing WA Store stops both background services.
@@ -88,7 +88,7 @@ The installer is written to dist/. The build downloads GoWA v10.11.0 from its of
 - Incoming messages are deduplicated using the GoWA message ID.
 - Direct one-to-one customer chats are supported in this first pass. Group chats and status broadcasts are intentionally ignored.
 - Read receipts/typing indicators are not yet implemented in the GoWA adapter.
-- The database schema has widened customer WhatsApp IDs to support JIDs/LIDs. Existing databases must run pnpm db:push once after updating.
+- The database schema initializes automatically on desktop startup and widens customer WhatsApp IDs to support JIDs/LIDs.
 - License activation is intentionally not included in this test-drive build.
 
 ## Existing application features
