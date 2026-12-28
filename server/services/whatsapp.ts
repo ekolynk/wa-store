@@ -81,9 +81,12 @@ function quickReply(button: { id: string, title: string }) {
 
 async function imageAsBase64(url: string): Promise<string | undefined> {
   try {
-    const response = await $fetch.raw<ArrayBuffer>(url, { responseType: 'arrayBuffer', timeout: 10_000 })
+    const parsed = new URL(url)
+    if (!['http:', 'https:'].includes(parsed.protocol)) return
+    const response = await fetch(parsed, { signal: AbortSignal.timeout(10_000) })
+    if (!response.ok) return
     const type = response.headers.get('content-type')?.split(';')[0]?.trim()
-    const bytes = Buffer.from(response._data as ArrayBuffer)
+    const bytes = Buffer.from(await response.arrayBuffer())
     if (!type || !['image/jpeg', 'image/png'].includes(type) || bytes.length > 2_000_000) return
     return bytes.toString('base64')
   }
