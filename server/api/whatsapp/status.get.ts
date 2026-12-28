@@ -10,7 +10,7 @@ export default defineEventHandler(async () => {
     const result = await $fetch<any>(`${baseUrl}/devices/${encodeURIComponent(deviceId)}/status`, {
       headers: {
         'X-Device-Id': deviceId,
-        ...(config.gowaApiKey ? { Authorization: `Bearer ${config.gowaApiKey}` } : {}),
+        ...(config.gowaApiKey ? { Authorization: `Bearer ${config.gowaApiKey}` } : config.gowaBasicAuth ? { Authorization: `Basic ${config.gowaBasicAuth}` } : {}),
       },
       timeout: 5000,
     })
