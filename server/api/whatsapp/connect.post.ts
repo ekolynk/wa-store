@@ -14,7 +14,7 @@ export default defineEventHandler(async () => {
     'X-Device-Id': deviceId,
     ...(config.gowaApiKey ? { Authorization: `Bearer ${config.gowaApiKey}` } : config.gowaBasicAuth ? { Authorization: `Basic ${config.gowaBasicAuth}` } : {}),
   }
-  const request = <T>(path: string, method: 'GET' | 'POST' = 'GET', body?: unknown) =>
+  const request = <T>(path: string, method: 'GET' | 'POST' = 'GET', body?: Record<string, unknown>) =>
     $fetch<T>(`${baseUrl}${path}`, { method, headers, body, timeout: 20_000 })
 
   const statusPath = `/devices/${encodeURIComponent(deviceId)}/status`
