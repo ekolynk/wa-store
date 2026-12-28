@@ -35,7 +35,7 @@ export interface GowaWebhookPayload {
 
 function getGowaConfig() {
   const config = useRuntimeConfig()
-  if (!config.gowaBaseUrl || !config.gowaApiKey || !config.gowaDeviceId) {
+  if (!config.gowaBaseUrl || !config.gowaDeviceId) {
     throw createError({ statusCode: 503, statusMessage: 'GoWA belum dikonfigurasi. Periksa pengaturan GoWA.' })
   }
   return {
@@ -50,7 +50,7 @@ async function gowaRequest<T>(path: string, options: { method?: 'GET' | 'POST', 
   return await $fetch<T>(`${config.baseUrl}${path}`, {
     method: options.method ?? 'GET',
     headers: {
-      Authorization: `Bearer ${config.apiKey}`,
+      ...(config.apiKey ? { Authorization: `Bearer ${config.apiKey}` } : {}),
       'X-Device-Id': config.deviceId,
     },
     body: options.body,
