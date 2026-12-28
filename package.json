@@ -11,14 +11,14 @@
     "typecheck": "nuxt typecheck",
     "db:push": "drizzle-kit push",
     "db:studio": "drizzle-kit studio",
-    "db:seed": "tsx --env-file=.env server/db/seed.ts",
+    "db:seed": "tsx server/db/seed.ts",
     "desktop:build": "nuxt build && node scripts/download-gowa.mjs && electron-builder --win nsis --x64 --publish never"
   },
   "dependencies": {
     "@ai-sdk/google": "^4.0.12",
-    "@neondatabase/serverless": "^1.1.0",
     "@nuxt/ui": "^4.9.0",
     "ai": "^7.0.22",
+    "better-sqlite3": "^12.4.1",
     "drizzle-orm": "^0.45.2",
     "nuxt": "^4.4.8",
     "vue": "^3.5.39",
@@ -27,6 +27,7 @@
   },
   "devDependencies": {
     "@iconify-json/lucide": "^1.2.117",
+    "@types/better-sqlite3": "^7.6.13",
     "@types/node": "^26.1.1",
     "drizzle-kit": "^0.31.10",
     "tsx": "^4.23.0",
@@ -40,33 +41,13 @@
   "build": {
     "appId": "com.wa-store.desktop",
     "productName": "WA Store",
-    "directories": {
-      "output": "dist"
-    },
-    "files": [
-      "desktop/**/*",
-      "package.json"
-    ],
+    "directories": { "output": "dist" },
+    "files": ["desktop/**/*", "package.json"],
     "extraResources": [
-      {
-        "from": ".output",
-        "to": "app/.output"
-      },
-      {
-        "from": "build/gowa/whatsapp.exe",
-        "to": "gowa/whatsapp.exe"
-      }
+      { "from": ".output", "to": "app/.output" },
+      { "from": "build/gowa/whatsapp.exe", "to": "gowa/whatsapp.exe" }
     ],
-    "win": {
-      "target": [
-        {
-          "target": "nsis",
-          "arch": [
-            "x64"
-          ]
-        }
-      ]
-    },
+    "win": { "target": [{ "target": "nsis", "arch": ["x64"] }] },
     "nsis": {
       "oneClick": false,
       "perMachine": false,
