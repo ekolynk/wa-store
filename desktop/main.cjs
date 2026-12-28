@@ -16,6 +16,25 @@ let quitting = false
 const userDir = app.getPath('userData')
 const configPath = path.join(userDir, 'config.json')
 const gowaDataDir = path.join(userDir, 'gowa-data')
+const logDir = path.join(userDir, 'logs')
+const logPath = path.join(logDir, 'wa-store.log')
+
+function writeLog(message) {
+  try {
+    fs.mkdirSync(logDir, { recursive: true })
+    fs.appendFileSync(logPath, `[${new Date().toISOString()}] ${message}\n`, 'utf8')
+  } catch (error) {
+    console.error('Unable to write WA Store log:', error)
+  }
+}
+
+function readLogTail(maxChars = 5000) {
+  try {
+    return fs.readFileSync(logPath, 'utf8').slice(-maxChars)
+  } catch {
+    return 'Belum ada log aplikasi.'
+  }
+}
 
 function readConfig() {
   try {
@@ -65,6 +84,7 @@ function saveConfig(values) {
   }
   fs.mkdirSync(userDir, { recursive: true })
   fs.writeFileSync(configPath, JSON.stringify(stored, null, 2), { mode: 0o600 })
+  writeLog('Konfigurasi awal berhasil disimpan (nilai rahasia tidak dicatat).')
   return config
 }
 
@@ -75,13 +95,18 @@ function resourcePath(...parts) {
 }
 
 function startChild(executable, args, options, label) {
-  const child = spawn(executable, args, { ...options, windowsHide: true, stdio: 'ignore' })
+  writeLog(`Memulai proses ${label}: ${executable} ${args.join(' ')}`)
+  const child = spawn(executable, args, { ...options, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
+  child.stdout?.on('data', chunk => writeLog(`[${label}:stdout] ${chunk.toString().trimEnd()}`))
+  child.stderr?.on('data', chunk => writeLog(`[${label}:stderr] ${chunk.toString().trimEnd()}`))
   child.on('error', error => {
+    writeLog(`[${label}:error] ${error.stack || error.message}`)
     if (!quitting) dialog.showErrorBox(`${label} gagal dijalankan`, error.message)
   })
   child.on('exit', (code, signal) => {
+    writeLog(`[${label}:exit] code=${code ?? 'null'}, signal=${signal ?? 'none'}`)
     if (!quitting && code !== 0) {
-      dialog.showErrorBox(`${label} berhenti`, `Proses berhenti (code ${code ?? 'null'}, signal ${signal ?? 'none'}).`)
+      dialog.showErrorBox(`${label} berhenti`, `Proses berhenti (code ${code ?? 'null'}, signal ${signal ?? 'none'}).\n\nLog: ${logPath}\n\n${readLogTail(2500)}`)
     }
   })
   return child
@@ -89,8 +114,11 @@ function startChild(executable, args, options, label) {
 
 async function startServices(config) {
   fs.mkdirSync(gowaDataDir, { recursive: true })
+  writeLog('===== Memulai layanan WA Store =====')
+  writeLog(`Mode aplikasi: ${app.isPackaged ? 'packaged' : 'development'}; platform=${process.platform}; arch=${process.arch}; Electron=${process.versions.electron}; Node=${process.versions.node}`)
   const gowaExe = resourcePath('gowa', 'whatsapp.exe')
   const serverEntry = resourcePath('app', '.output', 'server', 'index.mjs')
+  writeLog(`GoWA executable exists=${fs.existsSync(gowaExe)}; server entry exists=${fs.existsSync(serverEntry)}`)
   if (!fs.existsSync(gowaExe)) throw new Error('File GoWA tidak ditemukan di dalam installer.')
   if (!fs.existsSync(serverEntry)) throw new Error('Build server WA Store tidak ditemukan.')
 
@@ -122,18 +150,27 @@ async function startServices(config) {
     NUXT_GOWA_DEVICE_ID: DEVICE_ID,
     NUXT_GOWA_WEBHOOK_SECRET: config.gowaWebhookSecret,
   }
-  serverProcess = startChild(process.execPath, [serverEntry], { cwd: userDir, env: serverEnv }, 'WA Store')
+  serverProcess = startChild(process.execPath, [serverEntry], { cwd: userDir, env: serverEnv }, 'WA Store server')
 }
 
 async function waitForServer() {
   for (let i = 0; i < 60; i++) {
+    if (serverProcess?.exitCode !== null && serverProcess?.exitCode !== undefined) {
+      throw new Error(`Server WA Store berhenti sebelum siap (exit code ${serverProcess.exitCode}).\n\nLog: ${logPath}\n\n${readLogTail(4000)}`)
+    }
     try {
       const response = await fetch(`http://127.0.0.1:${PORT}/api/whatsapp/status`)
-      if (response.ok) return
-    } catch {}
+      if (response.ok) {
+        writeLog('Server WA Store siap menerima koneksi.')
+        return
+      }
+      writeLog(`Pemeriksaan server mengembalikan HTTP ${response.status}.`)
+    } catch (error) {
+      if (i === 0 || i % 10 === 9) writeLog(`Menunggu server: ${error.message}`)
+    }
     await new Promise(resolve => setTimeout(resolve, 1000))
   }
-  throw new Error('WA Store tidak merespons. Periksa koneksi database dan konfigurasi.')
+  throw new Error(`WA Store tidak merespons setelah 60 detik. Log: ${logPath}\n\n${readLogTail(4000)}`)
 }
 
 function openMainWindow() {
@@ -180,14 +217,15 @@ function stopChildren() {
 }
 
 ipcMain.handle('setup:save', async (_event, values) => {
-  const config = saveConfig(values)
   try {
+    const config = saveConfig(values)
     await startServices(config)
     await waitForServer()
     if (setupWindow) setupWindow.close()
     openMainWindow()
     return { ok: true }
   } catch (error) {
+    writeLog(`[setup:failure] ${error.stack || error.message}`)
     stopChildren()
     dialog.showErrorBox('WA Store belum bisa dijalankan', error.message)
     return { ok: false, error: error.message }
@@ -195,24 +233,26 @@ ipcMain.handle('setup:save', async (_event, values) => {
 })
 
 app.whenReady().then(async () => {
-  const config = readConfig()
-  if (config.geminiApiKey && config.adminPassword) {
-    try {
+  try {
+    const config = readConfig()
+    if (config.geminiApiKey && config.adminPassword) {
       await startServices(config)
       await waitForServer()
       openMainWindow()
-    } catch (error) {
-      stopChildren()
-      dialog.showErrorBox('WA Store belum bisa dijalankan', error.message)
+    } else {
       openSetupWindow(config)
     }
-  } else {
-    openSetupWindow(config)
+  } catch (error) {
+    writeLog(`[startup:failure] ${error.stack || error.message}`)
+    stopChildren()
+    dialog.showErrorBox('WA Store belum bisa dijalankan', error.message)
+    openSetupWindow({})
   }
 })
 
 app.on('before-quit', () => {
   quitting = true
+  writeLog('Aplikasi ditutup; menghentikan layanan.')
   stopChildren()
 })
 
