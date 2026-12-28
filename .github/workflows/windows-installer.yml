@@ -5,6 +5,10 @@ on:
   push:
     branches: [main, 'feature/gowa-windows-testdrive']
 
+concurrency:
+  group: windows-installer-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
