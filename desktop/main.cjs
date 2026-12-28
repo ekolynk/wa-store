@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, ipcMain } = require('electron')
+const { app, BrowserWindow, dialog, ipcMain, safeStorage } = require('electron')
 const { spawn } = require('node:child_process')
 const { randomBytes } = require('node:crypto')
 const fs = require('node:fs')
@@ -18,7 +18,24 @@ const configPath = path.join(userDir, 'config.json')
 const gowaDataDir = path.join(userDir, 'gowa-data')
 
 function readConfig() {
-  try { return JSON.parse(fs.readFileSync(configPath, 'utf8')) } catch { return {} }
+  try {
+    const stored = JSON.parse(fs.readFileSync(configPath, 'utf8'))
+    if (!stored.encrypted) return stored
+    if (!safeStorage.isEncryptionAvailable()) throw new Error('Windows credential encryption is unavailable.')
+    const decrypt = value => value ? safeStorage.decryptString(Buffer.from(value, 'base64')) : ''
+    return {
+      ...stored,
+      databaseUrl: decrypt(stored.databaseUrl),
+      geminiApiKey: decrypt(stored.geminiApiKey),
+      adminPassword: decrypt(stored.adminPassword),
+      sessionPassword: decrypt(stored.sessionPassword),
+      gowaWebhookSecret: decrypt(stored.gowaWebhookSecret),
+      gowaAdminPassword: decrypt(stored.gowaAdminPassword),
+    }
+  } catch (error) {
+    if (error.code === 'ENOENT') return {}
+    throw error
+  }
 }
 
 function saveConfig(values) {
@@ -35,8 +52,22 @@ function saveConfig(values) {
   if (!config.databaseUrl || !config.geminiApiKey || config.adminPassword.length < 8) {
     throw new Error('Database URL, Gemini API key, dan password admin (minimal 8 karakter) wajib diisi.')
   }
+  if (!safeStorage.isEncryptionAvailable()) {
+    throw new Error('Windows tidak menyediakan penyimpanan kredensial terenkripsi. WA Store tidak akan menyimpan API key dalam teks biasa.')
+  }
+  const encrypt = value => safeStorage.encryptString(value).toString('base64')
+  const stored = {
+    encrypted: true,
+    gowaAdminUsername: config.gowaAdminUsername,
+    databaseUrl: encrypt(config.databaseUrl),
+    geminiApiKey: encrypt(config.geminiApiKey),
+    adminPassword: encrypt(config.adminPassword),
+    sessionPassword: encrypt(config.sessionPassword),
+    gowaWebhookSecret: encrypt(config.gowaWebhookSecret),
+    gowaAdminPassword: encrypt(config.gowaAdminPassword),
+  }
   fs.mkdirSync(userDir, { recursive: true })
-  fs.writeFileSync(configPath, JSON.stringify(config, null, 2), { mode: 0o600 })
+  fs.writeFileSync(configPath, JSON.stringify(stored, null, 2), { mode: 0o600 })
   return config
 }
 
