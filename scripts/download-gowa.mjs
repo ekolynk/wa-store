@@ -29,7 +29,7 @@ await extract(archive, { dir: destination })
 async function findExe(dir) {
   for (const item of await readdir(dir, { withFileTypes: true })) {
     const full = path.join(dir, item.name)
-    if (item.isFile() && item.name.toLowerCase() === 'whatsapp.exe') return full
+    if (item.isFile() && item.name.toLowerCase() === 'windows-amd64.exe') return full
     if (item.isDirectory()) {
       const found = await findExe(full)
       if (found) return found
@@ -37,7 +37,7 @@ async function findExe(dir) {
   }
 }
 const executable = await findExe(destination)
-if (!executable) throw new Error('whatsapp.exe was not found in the GoWA release archive')
+if (!executable) throw new Error('windows-amd64.exe was not found in the GoWA release archive')
 const finalPath = path.join(destination, 'whatsapp.exe')
 if (executable !== finalPath) await copyFile(executable, finalPath)
 console.log(`Prepared GoWA v${version}: ${finalPath} (${(await stat(finalPath)).size} bytes)`)
