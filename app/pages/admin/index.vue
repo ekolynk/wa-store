@@ -63,7 +63,7 @@ async function connectWhatsApp() {
         <UButton :loading="connecting" icon="i-lucide-qr-code" @click="connectWhatsApp">
           {{ whatsapp?.loggedIn ? 'Periksa koneksi' : 'Hubungkan dengan QR' }}
         </UButton>
-        <UButton color="neutral" variant="outline" icon="i-lucide-refresh-cw" @click="refreshWhatsapp">
+        <UButton color="neutral" variant="outline" icon="i-lucide-refresh-cw" @click="() => refreshWhatsapp()">
           Refresh status
         </UButton>
       </div>
