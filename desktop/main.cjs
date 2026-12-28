@@ -144,17 +144,25 @@ function openSetupWindow(config = {}) {
   setupWindow.on('closed', () => { setupWindow = null })
 }
 
+function stopChildren() {
+  for (const child of [serverProcess, gowaProcess]) {
+    if (child && !child.killed) child.kill()
+  }
+  serverProcess = undefined
+  gowaProcess = undefined
+}
+
 ipcMain.handle('setup:save', async (_event, values) => {
   const config = saveConfig(values)
-  if (setupWindow) setupWindow.close()
   try {
     await startServices(config)
     await waitForServer()
+    if (setupWindow) setupWindow.close()
     openMainWindow()
     return { ok: true }
   } catch (error) {
+    stopChildren()
     dialog.showErrorBox('WA Store belum bisa dijalankan', error.message)
-    openSetupWindow(config)
     return { ok: false, error: error.message }
   }
 })
@@ -167,6 +175,7 @@ app.whenReady().then(async () => {
       await waitForServer()
       openMainWindow()
     } catch (error) {
+      stopChildren()
       dialog.showErrorBox('WA Store belum bisa dijalankan', error.message)
       openSetupWindow(config)
     }
@@ -177,9 +186,7 @@ app.whenReady().then(async () => {
 
 app.on('before-quit', () => {
   quitting = true
-  for (const child of [serverProcess, gowaProcess]) {
-    if (child && !child.killed) child.kill()
-  }
+  stopChildren()
 })
 
 app.on('window-all-closed', () => {
