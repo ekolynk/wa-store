@@ -35,7 +35,7 @@ export default defineEventHandler(async () => {
   }
 
   const current = status?.results ?? {}
-  if (current.is_logged_in || current.is_connected) {
+  if (current.is_logged_in) {
     return { connected: !!current.is_connected, loggedIn: !!current.is_logged_in, jid: current.jid ?? null }
   }
 
