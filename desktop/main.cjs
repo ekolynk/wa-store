@@ -25,7 +25,6 @@ function readConfig() {
     const decrypt = value => value ? safeStorage.decryptString(Buffer.from(value, 'base64')) : ''
     return {
       ...stored,
-      databaseUrl: decrypt(stored.databaseUrl),
       geminiApiKey: decrypt(stored.geminiApiKey),
       adminPassword: decrypt(stored.adminPassword),
       sessionPassword: decrypt(stored.sessionPassword),
@@ -41,7 +40,6 @@ function readConfig() {
 function saveConfig(values) {
   const current = readConfig()
   const config = {
-    databaseUrl: String(values.databaseUrl || '').trim(),
     geminiApiKey: String(values.geminiApiKey || '').trim(),
     adminPassword: String(values.adminPassword || '').trim(),
     sessionPassword: current.sessionPassword || randomBytes(32).toString('hex'),
@@ -49,8 +47,8 @@ function saveConfig(values) {
     gowaAdminUsername: current.gowaAdminUsername || `wastore_${randomBytes(6).toString('hex')}`,
     gowaAdminPassword: current.gowaAdminPassword || randomBytes(24).toString('hex'),
   }
-  if (!config.databaseUrl || !config.geminiApiKey || config.adminPassword.length < 8) {
-    throw new Error('Database URL, Gemini API key, dan password admin (minimal 8 karakter) wajib diisi.')
+  if (!config.geminiApiKey || config.adminPassword.length < 8) {
+    throw new Error('Gemini API key dan password admin (minimal 8 karakter) wajib diisi.')
   }
   if (!safeStorage.isEncryptionAvailable()) {
     throw new Error('Windows tidak menyediakan penyimpanan kredensial terenkripsi. WA Store tidak akan menyimpan API key dalam teks biasa.')
@@ -59,7 +57,6 @@ function saveConfig(values) {
   const stored = {
     encrypted: true,
     gowaAdminUsername: config.gowaAdminUsername,
-    databaseUrl: encrypt(config.databaseUrl),
     geminiApiKey: encrypt(config.geminiApiKey),
     adminPassword: encrypt(config.adminPassword),
     sessionPassword: encrypt(config.sessionPassword),
@@ -115,7 +112,7 @@ async function startServices(config) {
     ELECTRON_RUN_AS_NODE: '1',
     HOST: '127.0.0.1',
     PORT: String(PORT),
-    DATABASE_URL: config.databaseUrl,
+    WA_STORE_DB_PATH: path.join(userDir, 'wa-store.sqlite'),
     GOOGLE_GENERATIVE_AI_API_KEY: config.geminiApiKey,
     NUXT_ADMIN_PASSWORD: config.adminPassword,
     NUXT_SESSION_PASSWORD: config.sessionPassword,
@@ -167,7 +164,6 @@ function openSetupWindow(config = {}) {
   setupWindow.loadFile(path.join(__dirname, 'setup.html'))
   setupWindow.webContents.once('did-finish-load', () => {
     setupWindow.webContents.send('setup:initial', {
-      databaseUrl: config.databaseUrl || '',
       geminiApiKey: config.geminiApiKey || '',
       adminPassword: config.adminPassword || '',
     })
@@ -200,7 +196,7 @@ ipcMain.handle('setup:save', async (_event, values) => {
 
 app.whenReady().then(async () => {
   const config = readConfig()
-  if (config.databaseUrl && config.geminiApiKey && config.adminPassword) {
+  if (config.geminiApiKey && config.adminPassword) {
     try {
       await startServices(config)
       await waitForServer()
