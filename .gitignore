@@ -22,3 +22,4 @@ logs
 .env
 .env.*
 !.env.example
+\n# Downloaded GoWA binary and build archives\nbuild/\n

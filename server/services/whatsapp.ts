@@ -1,179 +1,163 @@
 import { Buffer } from 'node:buffer'
-import { createHmac, timingSafeEqual } from 'node:crypto'
 
-const GRAPH_API_URL = 'https://graph.facebook.com/v23.0'
-
-// WhatsApp rejects text messages longer than 4096 characters
 const MAX_TEXT_LENGTH = 4096
 
 export interface WhatsAppIncomingMessage {
-  from: string
   id: string
-  type: string
-  text?: { body: string }
-  interactive?: {
-    type: string
-    button_reply?: { id: string, title: string }
-    list_reply?: { id: string, title: string, description?: string }
+  from: string
+  chat_id: string
+  body?: string
+  interactive_reply?: {
+    kind?: string
+    id?: string
+    title?: string
+    description?: string
+    name?: string
+    response_json?: string
   }
-  // Quick-reply taps (e.g. from media carousels) can arrive as type "button"
-  button?: { payload?: string, text?: string }
 }
 
-/** An interactive message queued by the agent, sent after the turn completes. */
 export type OutgoingInteractive =
   | { kind: 'buttons', text: string, buttons: { id: string, title: string }[], imageUrl?: string }
   | { kind: 'list', text: string, buttonLabel: string, items: { id: string, title: string, description?: string }[] }
   | { kind: 'carousel', text: string, cards: { imageUrl: string, text: string, buttons: { id: string, title: string }[] }[] }
 
-export interface WhatsAppWebhookPayload {
-  object: string
-  entry?: {
-    changes?: {
-      field: string
-      value: {
-        contacts?: { wa_id: string, profile?: { name?: string } }[]
-        messages?: WhatsAppIncomingMessage[]
-      }
-    }[]
-  }[]
-}
-
-/**
- * Verify the X-Hub-Signature-256 header Meta sends with every webhook,
- * an HMAC-SHA256 of the raw request body keyed with the app secret.
- */
-export function verifyWebhookSignature(rawBody: string, signatureHeader: string | undefined, appSecret: string) {
-  if (!signatureHeader?.startsWith('sha256=')) {
-    return false
+export interface GowaWebhookPayload {
+  event: string
+  device_id?: string
+  timestamp?: string
+  payload?: WhatsAppIncomingMessage & {
+    is_from_me?: boolean
+    from_name?: string
+    sender_display_name?: string
   }
-  const expected = createHmac('sha256', appSecret).update(rawBody).digest()
-  const received = Buffer.from(signatureHeader.slice('sha256='.length), 'hex')
-  return received.length === expected.length && timingSafeEqual(received, expected)
 }
 
-async function callGraphApi(path: string, body: Record<string, unknown>) {
+function getGowaConfig() {
   const config = useRuntimeConfig()
-  return $fetch(`${GRAPH_API_URL}/${config.whatsappPhoneNumberId}/${path}`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${config.whatsappAccessToken}` },
-    body,
-  })
+  if (!config.gowaBaseUrl || !config.gowaDeviceId) {
+    throw createError({ statusCode: 503, statusMessage: 'GoWA belum dikonfigurasi. Periksa pengaturan GoWA.' })
+  }
+  return {
+    baseUrl: String(config.gowaBaseUrl).replace(/\/+$/, ''),
+    apiKey: String(config.gowaApiKey),
+    basicAuth: String(config.gowaBasicAuth),
+    deviceId: String(config.gowaDeviceId),
+  }
+}
+
+async function gowaRequest<T>(path: string, options: { method?: 'GET' | 'POST', body?: Record<string, unknown> } = {}): Promise<T> {
+  const config = getGowaConfig()
+  const request = $fetch as any
+  return await request(`${config.baseUrl}${path}`, {
+    method: options.method ?? 'GET',
+    headers: {
+      ...(config.apiKey ? { Authorization: `Bearer ${config.apiKey}` } : config.basicAuth ? { Authorization: `Basic ${config.basicAuth}` } : {}),
+      'X-Device-Id': config.deviceId,
+    },
+    body: options.body,
+    timeout: 20_000,
+  }) as T
 }
 
 export async function sendTextMessage(to: string, text: string) {
-  const body = text.length > MAX_TEXT_LENGTH ? `${text.slice(0, MAX_TEXT_LENGTH - 1)}…` : text
+  const message = text.length > MAX_TEXT_LENGTH ? `${text.slice(0, MAX_TEXT_LENGTH - 1)}…` : text
   try {
-    await callGraphApi('messages', {
-      messaging_product: 'whatsapp',
-      recipient_type: 'individual',
-      to,
-      type: 'text',
-      text: { preview_url: false, body },
-    })
+    await gowaRequest('/send/message', { method: 'POST', body: { phone: to, message } })
   }
-  catch (error: any) {
-    // Surface the Graph API error payload — it names the exact cause
-    // (expired token, recipient not in allowed list, 24h window, …)
-    console.error('[whatsapp] send failed:', JSON.stringify(error?.data ?? String(error)))
+  catch (error) {
+    console.error('[gowa] text send failed:', error)
     throw error
   }
 }
 
-// WhatsApp's hard limits for interactive messages
-const clip = (value: string, max: number) => (value.length > max ? `${value.slice(0, max - 1)}…` : value)
+const clip = (value: string, max: number) => value.length > max ? `${value.slice(0, max - 1)}…` : value
 
-function buildCarousel(message: Extract<OutgoingInteractive, { kind: 'carousel' }>) {
+function quickReply(button: { id: string, title: string }) {
   return {
-    type: 'carousel',
-    body: { text: clip(message.text, 1024) },
-    action: {
-      // WhatsApp requires 2-10 cards with identical button layouts
-      cards: message.cards.slice(0, 10).map((card, index) => ({
-        card_index: index,
-        type: 'cta_url',
-        header: { type: 'image', image: { link: card.imageUrl } },
-        body: { text: clip(card.text, 160) },
-        action: {
-          buttons: card.buttons.slice(0, 2).map(button => ({
-            type: 'quick_reply',
-            quick_reply: { id: clip(button.id, 200), title: clip(button.title, 20) },
-          })),
-        },
-      })),
-    },
+    name: 'quick_reply',
+    params: { display_text: clip(button.title, 20), id: clip(button.id, 200) },
+  }
+}
+
+async function imageAsBase64(url: string): Promise<string | undefined> {
+  try {
+    const parsed = new URL(url)
+    if (!['http:', 'https:'].includes(parsed.protocol)) return
+    const response = await fetch(parsed, { signal: AbortSignal.timeout(10_000) })
+    if (!response.ok) return
+    const type = response.headers.get('content-type')?.split(';')[0]?.trim()
+    const bytes = Buffer.from(await response.arrayBuffer())
+    if (!type || !['image/jpeg', 'image/png'].includes(type) || bytes.length > 2_000_000) return
+    return bytes.toString('base64')
+  }
+  catch {
+    return
   }
 }
 
 export async function sendInteractive(to: string, message: OutgoingInteractive) {
-  if (message.kind === 'carousel') {
-    try {
-      await callGraphApi('messages', {
-        messaging_product: 'whatsapp',
-        recipient_type: 'individual',
-        to,
-        type: 'interactive',
-        interactive: buildCarousel(message),
-      })
+  if (message.kind === 'buttons') {
+    const buttons = message.buttons.slice(0, 3).map(quickReply)
+    if (!buttons.length) return sendTextMessage(to, message.text)
+    await gowaRequest('/send/interactive', {
+      method: 'POST',
+      body: {
+        phone: to,
+        body: clip(message.text, 4096),
+        buttons,
+      },
+    })
+    return
+  }
+
+  if (message.kind === 'list') {
+    const rows = message.items.slice(0, 10).map(item => ({
+      id: clip(item.id, 200),
+      title: clip(item.title, 24),
+      ...(item.description ? { description: clip(item.description, 72) } : {}),
+    }))
+    if (!rows.length) return sendTextMessage(to, message.text)
+    await gowaRequest('/send/interactive', {
+      method: 'POST',
+      body: {
+        phone: to,
+        body: clip(message.text, 4096),
+        buttons: [{
+          name: 'single_select',
+          params: {
+            title: clip(message.buttonLabel, 24),
+            sections: [{ title: 'Pilihan', rows }],
+          },
+        }],
+      },
+    })
+    return
+  }
+
+  // GoWA carousel cards require a minimum of two cards. Images are optional.
+  const cards = await Promise.all(message.cards.slice(0, 10).map(async card => ({
+    body: clip(card.text, 4096),
+    ...(card.imageUrl ? { image_base64: await imageAsBase64(card.imageUrl) } : {}),
+    buttons: card.buttons.slice(0, 3).map(quickReply),
+  })))
+  if (cards.length < 2) {
+    const first = message.cards[0]
+    if (first) {
+      await sendTextMessage(to, `${message.text}\n\n${first.text}`)
       return
     }
-    catch (error: any) {
-      console.error('[whatsapp] carousel send failed:', JSON.stringify(error?.data ?? String(error)))
-      throw error
-    }
+    return sendTextMessage(to, message.text)
   }
-
-  const interactive = message.kind === 'buttons'
-    ? {
-        type: 'button',
-        // An image header turns the message into a product-card style bubble
-        ...(message.imageUrl ? { header: { type: 'image', image: { link: message.imageUrl } } } : {}),
-        body: { text: clip(message.text, 1024) },
-        action: {
-          buttons: message.buttons.slice(0, 3).map(button => ({
-            type: 'reply',
-            reply: { id: clip(button.id, 200), title: clip(button.title, 20) },
-          })),
-        },
-      }
-    : {
-        type: 'list',
-        body: { text: clip(message.text, 1024) },
-        action: {
-          button: clip(message.buttonLabel, 20),
-          sections: [{
-            rows: message.items.slice(0, 10).map(item => ({
-              id: clip(item.id, 200),
-              title: clip(item.title, 24),
-              ...(item.description ? { description: clip(item.description, 72) } : {}),
-            })),
-          }],
-        },
-      }
-
-  try {
-    await callGraphApi('messages', {
-      messaging_product: 'whatsapp',
-      recipient_type: 'individual',
-      to,
-      type: 'interactive',
-      interactive,
-    })
-  }
-  catch (error: any) {
-    console.error('[whatsapp] interactive send failed:', JSON.stringify(error?.data ?? String(error)))
-    throw error
-  }
-}
-
-/** Show the customer a read receipt and typing indicator while the reply is generated. */
-export async function markAsRead(messageId: string) {
-  await callGraphApi('messages', {
-    messaging_product: 'whatsapp',
-    status: 'read',
-    message_id: messageId,
-    typing_indicator: { type: 'text' },
-  }).catch(() => {
-    // Read receipts are cosmetic — never fail the webhook over them
+  await gowaRequest('/send/interactive', {
+    method: 'POST',
+    body: { phone: to, body: clip(message.text, 4096), cards },
   })
 }
+
+/** GoWA exposes read receipts through its message API; keep this cosmetic and non-blocking. */
+export async function markAsRead(_messageId: string) {
+  // Deliberately a no-op in the first adapter version. The bot pipeline must not
+  // depend on an optional receipt/typing endpoint.
+}
+

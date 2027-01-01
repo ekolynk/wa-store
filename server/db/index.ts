@@ -1,15 +1,19 @@
-import { neon } from '@neondatabase/serverless'
-import { drizzle } from 'drizzle-orm/neon-http'
+import Database from 'better-sqlite3'
+import { drizzle } from 'drizzle-orm/better-sqlite3'
+import { mkdirSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
 import * as schema from './schema'
 
+let client: Database.Database | undefined
 let db: ReturnType<typeof createDb> | undefined
 
 function createDb() {
-  const url = process.env.DATABASE_URL
-  if (!url) {
-    throw new Error('DATABASE_URL is not set')
-  }
-  return drizzle(neon(url), { schema })
+  const filename = resolve(process.env.WA_STORE_DB_PATH || '.data/wa-store.sqlite')
+  mkdirSync(dirname(filename), { recursive: true })
+  client = new Database(filename)
+  client.pragma('journal_mode = WAL')
+  client.pragma('foreign_keys = ON')
+  return drizzle(client, { schema })
 }
 
 export function useDb() {

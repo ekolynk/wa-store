@@ -7,7 +7,7 @@ export default defineNuxtConfig({
 
   vite: {
     server: {
-      // Let webhook tunnels reach the dev server (dev only; unused in production)
+      // Local GoWA webhooks are sent to the local Nuxt server.
       allowedHosts: ['.trycloudflare.com'],
     },
   },
@@ -16,17 +16,18 @@ export default defineNuxtConfig({
 
   routeRules: {
     '/': { redirect: '/admin' },
-    // The admin is a client-rendered app behind cookie auth — no SSR needed
     '/admin': { ssr: false },
     '/admin/**': { ssr: false },
   },
 
   runtimeConfig: {
-    // Overridden by NUXT_WHATSAPP_* environment variables
-    whatsappAccessToken: '',
-    whatsappPhoneNumberId: '',
-    whatsappVerifyToken: '',
-    whatsappAppSecret: '',
+    // GoWA local REST service
+    gowaBaseUrl: 'http://127.0.0.1:3001',
+    gowaApiKey: '',
+    gowaBasicAuth: '',
+    gowaDeviceId: 'wa-store',
+    gowaWebhookSecret: '',
+
     // Admin dashboard auth
     adminPassword: '',
     sessionPassword: '',
